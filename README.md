@@ -1,1 +1,59 @@
 # zero-backpropagation-AI-algorithm
+
+**Thermodynamic Self-Assembling Graph Network**
+
+[Exact equations](MODEL.md) · [Complete Python implementation](tsagn.py) · [Open in Google Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb) · [Download notebook](TSAGN.ipynb)
+
+## Run
+
+```sh
+python -m pip install -r requirements.txt
+python -u tsagn.py
+python tsagn.py --runs 8 --csv metrics.csv
+python -m unittest -v
+```
+
+The script uses NumPy and the Python standard library. It starts with 512 isolated nodes. Use `--sites 1000` for a larger pool, `--flip 170` to move the rule switch, and `--graph-only` to run just the graph. Open the notebook in Colab using the link above, then choose **Runtime → Run all**. The notebook embeds the engine and uses Colab's existing NumPy installation.
+
+## Benchmark
+
+On a periodic ring of $S$ sensors, the environment generates the next frame by
+
+$$
+x_{i,t+1}=0.12x_{i,t}+0.70x_{(i+\delta_t)\bmod S,t}+\xi_{i,t},
+\qquad
+\xi_{i,t}\in\{-0.18,+0.18\}
+$$
+
+The independent innovations take either sign with probability $1/2$. The hidden offset changes from $-1$ to $+2$ at transition 300 of 600 by default. Each learner can use the fixed local probe offsets $-3,-2,-1,+1,+2,+3$. The graph must discover which ports to bond and caps live incoming edges at two per node. The simulator reveals the next frame only after forecasts for that transition are committed. It supplies neither the offset nor the switch time to the adaptive learners. The frozen control uses the graph's parameters immediately before the switch and stops updating them.
+
+The terminal shows the MSE across transitions in each displayed window. Topology columns are snapshots after the last transition shown. Density is directed live edges divided by $N(N-1)$ for $N$ live nodes. `+E` and `-E` count ordinary attachment and cooling events. Splits and retirements also change the edge count, and their events are accounted for separately. `old→new` shows the fraction of incumbent edges pointing to the old and new offsets. The CSV contains unsmoothed per-transition errors, topology, edge and lineage event counts, and mean bond-weighted phase cosine. Every model gets the same environment trajectory within each seed. Pre-switch frozen scores reuse the graph's scores because both states are identical up to the boundary.
+
+## Measured adaptation
+
+Seed 17, with 512 initial nodes. Counts and offset shares come from the CSV.
+
+| Transition | Graph MSE | Nodes | Edges | Density | Old offset | New offset |
+|---:|---:|---:|---:|---:|---:|---:|
+| 299 | 0.03934 | 554 | 963 | 0.314% | 57.3% | 7.8% |
+| 300 | 0.11089 | 605 | 1,036 | 0.284% | 56.1% | 8.8% |
+| 325 | 0.05128 | 777 | 1,436 | 0.238% | 24.7% | 44.0% |
+| 350 | 0.04222 | 519 | 923 | 0.343% | 8.7% | 55.9% |
+| 599 | 0.03788 | 541 | 945 | 0.323% | 8.8% | 57.3% |
+
+The graph reached 883 live nodes and 1,659 edges at separate post-switch peaks. During the burst, node count grew fast enough for density to fall while edge count rose. Prediction error returned near its pre-switch level as the new driving offset became the most frequently bonded. Some splitting and edge turnover persist during each stable regime because the observations contain noise.
+
+| Model | Pre-switch MSE | First 20 transitions after switch | Final 100 transitions |
+|---|---:|---:|---:|
+| Full graph | 0.04020 ± 0.00011 | 0.07992 ± 0.00179 | 0.04017 ± 0.00009 |
+| Graph with no mitosis | 0.04017 ± 0.00011 | 0.07981 ± 0.00184 | 0.04015 ± 0.00009 |
+| Graph with no phase coupling or phase gate | 0.04018 ± 0.00011 | 0.07986 ± 0.00185 | 0.04016 ± 0.00009 |
+| Fixed-stencil online NLMS | 0.03775 ± 0.00009 | 0.07839 ± 0.00087 | 0.03776 ± 0.00006 |
+| Self-only online NLMS | 0.07883 ± 0.00055 | 0.07872 ± 0.00196 | 0.07940 ± 0.00030 |
+| Frozen graph | 0.04020 ± 0.00011 | 0.11223 ± 0.00219 | 0.11246 ± 0.00175 |
+| Persistence | 0.10536 ± 0.00080 | 0.10574 ± 0.00195 | 0.10558 ± 0.00056 |
+| Oracle expected error | 0.03240 | 0.03240 | 0.03240 |
+
+Each entry is the mean and sample SD of per-seed MSE across seeds 17–24. The pre-switch window is the last 100 transitions before the flip. The oracle knows the current linear rule and incurs the innovation variance $0.18^2$.
+
+The prototype demonstrates online recovery and sparse rewiring for this stochastic linear ring. Fixed-stencil NLMS achieved lower MSE in all three reported windows. The mitosis and phase ablations show no forecasting advantage for those mechanisms on this task. These comparisons use a single benchmark family, a given probe neighborhood, and fixed hyperparameters. The architecture uses established ingredients including normalized LMS, oscillator coupling, and online structure selection. Its empirical scope here is the behavior of their combination.
