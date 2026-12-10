@@ -20,6 +20,10 @@ A Python research library for zero-backpropagation online learning, sparse graph
 
 ![Readout error across three regimes and carrier-site frequency converging to 0.11 radians per transition](assets/v3_adaptation.png)
 
+## Cinder sandbox
+
+[Cinder](cinder/) is a standalone falling-sand sandbox using Rust, WebAssembly, and WebGL2. The compiled browser build is in [`cinder/web`](cinder/web/).
+
 ## Quickstart library usage
 
 Run `python -m pip install -e .` from the checkout.
