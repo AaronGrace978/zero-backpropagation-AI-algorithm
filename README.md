@@ -2,9 +2,32 @@
 
 ![Sparse teal network rewiring around a bright amber node](assets/tsagn-banner.webp)
 
-A NumPy research prototype for online learning with sparse graph rewiring, local updates, and no backpropagation. V2 adds phase-gated signals and bilinear hypotheses that compete in local trials.
+A NumPy research prototype for zero-backpropagation online learning with sparse graph rewiring. V3 lets nodes consume previous-tick forecasts, compose nonlinear predictors, and track a locally observed carrier.
 
-[V2 model and results](V2.md) · [Eight-seed v2 metrics](results/v2_metrics.csv) · [V1 equations](MODEL.md) · [Open v1 in Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb)
+[V3 model and results](V3.md) · [Eight-seed v3 metrics](results/v3_metrics.csv) · [V2 model and results](V2.md) · [V1 equations](MODEL.md) · [Open v1 in Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb)
+
+## Run v3
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest -v
+python -m pip install matplotlib
+python -u benchmark_v3.py --csv results/v3_metrics.csv --plot assets/v3_adaptation.png
+```
+
+Matplotlib is only needed with `--plot`. A port contributes $w_{ij}\cos(\phi_j-\phi_i)m_{ij}$, where $m_{ij}$ is the current sensor value or the sender's previous-tick forecast. A mutant can add one product of two channels, and phase tracking damps to zero frequency when it detects no coherent carrier.
+
+| Readout late MSE, eight seeds | Hierarchical | Carrier |
+|---|---:|---:|
+| Full v3 | 0.03357 | 0.00517 |
+| No phase | 0.03304 | 0.20593 |
+| No mitosis | 0.39200 | 0.00508 |
+| No multihop (v2) | 0.39619 | 0.22066 |
+| Raw-only v3 | 0.39028 | 0.00517 |
+| Dense stencil | 0.35424 | 0.20248 |
+| Frozen | 0.47409 | 0.34978 |
+
+![Readout error across three regimes and the carrier-site frequency converging to 0.11 radians per transition](assets/v3_adaptation.png)
 
 ## Run v2
 
