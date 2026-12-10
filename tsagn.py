@@ -94,11 +94,14 @@ class Graph:
     def forecast(self, x):
         """Read only. The target x(t+1) is supplied later to observe()."""
         rows = np.flatnonzero(self.active)
-        own = x[self.site[rows]]
-        messages = x[self.sources[rows]]
-        features = np.column_stack((own, self.bond[rows] * messages))
+        features = self._features(x, rows)
         predicted = np.clip(np.sum(self.theta[rows] * features, axis=1), -1, 1)
         return Forecast(rows, features, predicted)
+
+    def _features(self, x, rows):
+        own = x[self.site[rows]]
+        messages = x[self.sources[rows]]
+        return np.column_stack((own, self.bond[rows] * messages))
 
     def observe(self, x, y, forecast):
         """Apply synchronous local updates and return event counts for the tick."""
@@ -138,16 +141,8 @@ class Graph:
         self.heat[rows] += rules.fast_heat * (friction - self.heat[rows])
         self.background[rows] += rules.slow_heat * (friction - self.background[rows])
 
-        # EMA of the feature's correlation with the residual when its own tap
-        # is removed. Dormant ports receive only a discovery probe.
         theta = self.theta[rows]
-        raw = np.sum(theta * forecast.features, axis=1)
-        minus_port = np.clip(raw[:, None] - theta[:, 1:] * forecast.features[:, 1:], -1, 1)
-        residual = y[sites, None] - minus_port
-        rate = rules.evidence_rate
-        self.cross[rows] += rate * (residual * messages - self.cross[rows])
-        self.power[rows] += rate * (messages**2 - self.power[rows])
-        utility = self.cross[rows]**2 / (self.power[rows] + rules.epsilon)
+        utility = self._port_utility(rows, messages, y[sites], forecast.features, theta)
 
         normalizer = rules.epsilon + np.sum(forecast.features**2, axis=1)
         theta += (rules.learning * e / normalizer)[:, None] * forecast.features
@@ -159,8 +154,7 @@ class Graph:
         bonds[dropped] = 0
         self.bond[rows] = bonds
         removed_rows, removed_ports = np.nonzero(dropped)
-        self.theta[rows[removed_rows], 1 + removed_ports] = 0
-        self.incoming[rows[removed_rows], removed_ports] = 0
+        self._clear_ports(rows[removed_rows], removed_ports)
 
         # A port cannot dissolve and immediately reattach on the same tick.
         score = np.where(live, -np.inf, utility)
@@ -172,6 +166,21 @@ class Graph:
         if self.mitosis:
             self._divide_and_select(e, events)
         return events
+
+    def _port_utility(self, rows, messages, target, features, theta):
+        # Estimate residual covariance after removing one linear tap.
+        ports = slice(1, 1 + messages.shape[1])
+        raw = np.sum(theta * features, axis=1)
+        minus_port = np.clip(raw[:, None] - theta[:, ports] * features[:, ports], -1, 1)
+        residual = target[:, None] - minus_port
+        rate = self.rules.evidence_rate
+        self.cross[rows] += rate * (residual * messages - self.cross[rows])
+        self.power[rows] += rate * (messages**2 - self.power[rows])
+        return self.cross[rows]**2 / (self.power[rows] + self.rules.epsilon)
+
+    def _clear_ports(self, rows, ports):
+        self.theta[rows, 1 + ports] = 0
+        self.incoming[rows, ports] = 0
 
     def _attach(self, rows, ports):
         rules = self.rules
@@ -192,9 +201,7 @@ class Graph:
         winners = finished[self.trial_loss[self.n + finished] < rules.win_ratio * self.trial_loss[finished]]
         self._copy(self.n + winners, winners)
         self.lineage[winners] = self.lineage[self.n + winners]
-        self.active[self.n + finished] = False
-        self.lineage[self.n + finished] = -1
-        self.bond[self.n + finished] = 0
+        self._retire(self.n + finished)
         events.retired = len(finished)
         events.mutant_wins = len(winners)
 
@@ -211,6 +218,23 @@ class Graph:
         self.lineage[baseline] = baseline + self.n * (2 * self.generation[baseline] - 1)
         self.lineage[mutant] = self.lineage[baseline] + self.n
 
+        self.phase[mutant] = np.where(self.phase[baseline] < 0,
+                                      self.phase[baseline] + np.pi,
+                                      self.phase[baseline] - np.pi)
+        self._mutate(mutant)
+        self.trial_loss[baseline] = 0
+        self.trial_loss[mutant] = 0
+        self.trial_left[baseline] = rules.trial
+        self.wait[baseline] = max(rules.cooldown, rules.trial)
+        events.splits = len(baseline)
+
+    def _retire(self, rows):
+        self.active[rows] = False
+        self.lineage[rows] = -1
+        self.bond[rows] = 0
+
+    def _mutate(self, mutant):
+        rules = self.rules
         # Replace the mutant's lateral rule with the strongest probe by
         # unexplained residual, regardless of which port the baseline uses.
         unexplained = self.cross[mutant] - (
@@ -221,14 +245,6 @@ class Graph:
         self.bond[mutant] = 0
         self.incoming[mutant] = 0
         self._attach(mutant, port)
-        self.phase[mutant] = np.where(self.phase[baseline] < 0,
-                                      self.phase[baseline] + np.pi,
-                                      self.phase[baseline] - np.pi)
-        self.trial_loss[baseline] = 0
-        self.trial_loss[mutant] = 0
-        self.trial_left[baseline] = rules.trial
-        self.wait[baseline] = max(rules.cooldown, rules.trial)
-        events.splits = len(baseline)
 
     def _copy(self, source, destination):
         for state in (self.theta, self.bond, self.incoming, self.cross, self.power,

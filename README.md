@@ -1,10 +1,22 @@
-# zero-backpropagation-AI-algorithm
+# Thermodynamic Self-Assembling Graph Network
 
-**Thermodynamic Self-Assembling Graph Network**
+![Sparse teal network rewiring around a bright amber node](assets/tsagn-banner.webp)
 
-[Exact equations](MODEL.md) · [Complete Python implementation](tsagn.py) · [Open in Google Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb) · [Download notebook](TSAGN.ipynb)
+A NumPy research prototype for online learning with sparse graph rewiring, local updates, and no backpropagation. V2 adds phase-gated signals and bilinear hypotheses that compete in local trials.
 
-## Run
+[V2 model and results](V2.md) · [Eight-seed v2 metrics](results/v2_metrics.csv) · [V1 equations](MODEL.md) · [Open v1 in Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb)
+
+## Run v2
+
+```sh
+python -m pip install -r requirements.txt
+python -u benchmark_v2.py --csv results/v2_metrics.csv
+python -m unittest -v
+```
+
+The v2 benchmark compares the full model, two ablations, and two baselines across eight matched seeds with 64 candidate neighbors per site. It reports recovery after a hidden support switch and a change from a linear rule to a bilinear one.
+
+## Run v1
 
 ```sh
 python -m pip install -r requirements.txt
@@ -13,9 +25,9 @@ python tsagn.py --runs 8 --csv metrics.csv
 python -m unittest -v
 ```
 
-The script uses NumPy and the Python standard library. It starts with 512 isolated nodes. Use `--sites 1000` for a larger pool, `--flip 170` to move the rule switch, and `--graph-only` to run just the graph. Open the notebook in Colab using the link above, then choose **Runtime → Run all**. The notebook embeds the engine and uses Colab's existing NumPy installation.
+The script uses NumPy and the Python standard library. It starts with 512 isolated nodes. Use `--sites 1000` for a larger pool, `--flip 170` to move the rule switch, and `--graph-only` to run just the graph. Open the v1 notebook in Colab using the link above, then choose **Runtime → Run all**. The notebook embeds the engine and uses Colab's existing NumPy installation.
 
-## Benchmark
+## V1 benchmark
 
 On a periodic ring of $S$ sensors, the environment generates the next frame by
 
@@ -29,7 +41,7 @@ The independent innovations take either sign with probability $1/2$. The hidden 
 
 The terminal shows the MSE across transitions in each displayed window. Topology columns are snapshots after the last transition shown. Density is directed live edges divided by $N(N-1)$ for $N$ live nodes. `+E` and `-E` count ordinary attachment and cooling events. Splits and retirements also change the edge count, and their events are accounted for separately. `old→new` shows the fraction of incumbent edges pointing to the old and new offsets. The CSV contains unsmoothed per-transition errors, topology, edge and lineage event counts, and mean bond-weighted phase cosine. Every model gets the same environment trajectory within each seed. Pre-switch frozen scores reuse the graph's scores because both states are identical up to the boundary.
 
-## Measured adaptation
+## V1 measured adaptation
 
 Seed 17, with 512 initial nodes. Counts and offset shares come from the CSV.
 
