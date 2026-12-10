@@ -2,9 +2,66 @@
 
 ![Sparse teal network rewiring around a bright amber node](assets/tsagn-banner.webp)
 
-A NumPy research prototype for zero-backpropagation online learning with sparse graph rewiring. V3 lets nodes consume previous-tick forecasts, compose nonlinear predictors, and track a locally observed carrier.
+A Python research library for zero-backpropagation online learning, sparse graph rewiring, and local prediction. The default engine uses only the Python standard library. NumPy acceleration and plotting are optional.
 
-[V3 model and results](V3.md) · [Eight-seed v3 metrics](results/v3_metrics.csv) · [V2 model and results](V2.md) · [V1 equations](MODEL.md) · [Open v1 in Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb)
+[Chaos benchmark data](results/chaos_metrics.csv) · [V3 equations and results](V3.md) · [V2 equations and results](V2.md) · [V1 equations](MODEL.md) · [V1 notebook in Colab](https://colab.research.google.com/github/AaronGrace978/zero-backpropagation-AI-algorithm/blob/main/TSAGN.ipynb) · [Citation](CITATION.cff)
+
+## V3 eight-seed results
+
+| Model | Linear late MSE | Hierarchical late MSE | Carrier late MSE |
+|---|---:|---:|---:|
+| TSAGN v3 | **0.00570** | **0.03357** | **0.00517** |
+| No phase | 0.00570 | 0.03304 | 0.20593 |
+| No mitosis | 0.00570 | 0.39200 | 0.00508 |
+| No multihop (v2) | 0.00620 | 0.39619 | 0.22066 |
+| Raw-only v3 | 0.00570 | 0.39028 | 0.00517 |
+| Dense stencil | 0.04433 | 0.35424 | 0.20248 |
+| Frozen | 0.00570 | 0.47409 | 0.34978 |
+
+![Readout error across three regimes and carrier-site frequency converging to 0.11 radians per transition](assets/v3_adaptation.png)
+
+## Quickstart library usage
+
+Run `python -m pip install -e .` from the checkout.
+
+```python
+from tsagn import TSAGN
+model = TSAGN(sites=512, probes=64, seed=17)
+out = model.step([0.0] * 512)
+print(out.forecast[:4], out.stats)
+model.save("tsagn.npz")
+```
+
+Each `step(x_t)` scores the previous prediction against the observed frame and returns a forecast for the next frame. Pass a finite vector of `sites` real values in `[-1, 1]`. `out.friction` and `out.surprise` report per-site feedback for the prediction just scored. Both are zero on the first call. `out.stats` reports live nodes, active edges, and this tick's events. To supply a locally observed phase reference, pass `carrier=` with one normalized quadrature pair per site.
+
+Resume with `TSAGN.load("tsagn.npz")`. The versioned archive keeps the previous frame, publication buffer, active trials, topology, and phase state. Saving and loading on the same backend preserves the continuation exactly. The format uses a UTF-8 JSON state record in a pickle-free `uint8` NPY member inside the NPZ archive. Install `.[numpy]` and select `backend="numpy"` for the vectorized v3 engine.
+
+## Mackey–Glass delay shift
+
+![Prediction error and the number of live delayed forecast bonds over the Mackey–Glass delay shift](assets/chaos_adaptation.png)
+
+Eight matched seeds (17–24), 32 independent simulated channels, and 1,000 scored transitions per seed. Each model observes the current frame and the measured 17- and 30-unit lag taps, for 96 sites and 64 candidates per site. The hidden delay changes at transition 500 while the continuous state and history persist. The generator integrates `dx/dt = 0.2·x(t−τ)/(1+x(t−τ)^10) − 0.1·x(t)` with RK4 substeps of 0.1 time units and interpolated delayed values. After 800 warm-up units, it samples once per unit and normalizes using `tanh(2.8·(x−1))`.
+
+The table measures one-step prediction on current channels. Values are mean MSE ± sample SD across seeds. The initial v3 thresholds produced no sustained bonds on this smooth signal. The graph variants use `threshold_scale=0.05`, chosen from runs on separate seeds 5 and 11, to scale attachment, bond utility, and heat thresholds together. The public constructor keeps the v3 defaults.
+
+| Model | Pre (last 100) | Shock (first 20) | Late (last 100) |
+|---|---:|---:|---:|
+| TSAGN | 0.002321 ± 0.000195 | 0.004857 ± 0.001319 | 0.002865 ± 0.000198 |
+| No phase | 0.002330 ± 0.000115 | 0.004531 ± 0.000653 | 0.002760 ± 0.000189 |
+| No mitosis | 0.002376 ± 0.000187 | 0.004726 ± 0.000966 | 0.002949 ± 0.000215 |
+| Dense stencil NLMS | 0.008423 ± 0.000513 | 0.027503 ± 0.002510 | 0.015282 ± 0.001110 |
+| Frozen | 0.002321 ± 0.000195 | 0.020280 ± 0.009992 | 0.022914 ± 0.004729 |
+| Persistence | 0.005091 ± 0.000046 | 0.003463 ± 0.000366 | 0.003852 ± 0.000091 |
+
+TSAGN averaged **93.8 active delayed forecast bonds** in the final 100 ticks, up from **76.4** before the switch. A live own-stream lag-30 bond appeared on **4.4%** of current sites late in the run, so the topology changes describe rewiring without widespread identification of the true delay. Persistence had the lowest immediate shock error. The no-phase ablation had the lowest late error.
+
+```sh
+python -m pip install -e '.[experiments]'
+python -m unittest -v
+python -u benchmark_chaos.py --csv results/chaos_metrics.csv --plot assets/chaos_adaptation.png
+```
+
+[Per-transition chaos CSV](results/chaos_metrics.csv) · [V3 per-transition CSV](results/v3_metrics.csv)
 
 ## Run v3
 
@@ -16,18 +73,6 @@ python -u benchmark_v3.py --csv results/v3_metrics.csv --plot assets/v3_adaptati
 ```
 
 Matplotlib is only needed with `--plot`. A port contributes $w_{ij}\cos(\phi_j-\phi_i)m_{ij}$, where $m_{ij}$ is the current sensor value or the sender's previous-tick forecast. A mutant can add one product of two channels, and phase tracking damps to zero frequency when it detects no coherent carrier.
-
-| Readout late MSE, eight seeds | Hierarchical | Carrier |
-|---|---:|---:|
-| Full v3 | 0.03357 | 0.00517 |
-| No phase | 0.03304 | 0.20593 |
-| No mitosis | 0.39200 | 0.00508 |
-| No multihop (v2) | 0.39619 | 0.22066 |
-| Raw-only v3 | 0.39028 | 0.00517 |
-| Dense stencil | 0.35424 | 0.20248 |
-| Frozen | 0.47409 | 0.34978 |
-
-![Readout error across three regimes and the carrier-site frequency converging to 0.11 radians per transition](assets/v3_adaptation.png)
 
 ## Run v2
 

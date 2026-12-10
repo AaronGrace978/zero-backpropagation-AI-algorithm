@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use TSAGN in your research, please cite this software."
+title: "TSAGN: Thermodynamic Self-Assembling Graph Network"
+type: software
+authors:
+  - family-names: Grace
+    given-names: Aaron
+version: "0.3.0"
+license: MIT
+repository-code: "https://github.com/AaronGrace978/zero-backpropagation-AI-algorithm"
+abstract: "An online learning research library with sparse graph rewiring, local prediction updates, and no backpropagation."
